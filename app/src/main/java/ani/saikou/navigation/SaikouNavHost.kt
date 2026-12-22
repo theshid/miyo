@@ -12,6 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import ani.saikou.data.local.TokenStorage
 import ani.saikou.domain.repository.AnilistRepository
+import ani.saikou.sharedui.screens.ai.AiAccess
 import ani.saikou.sharedui.screens.ai.AiChatScreen
 import ani.saikou.sharedui.screens.anime.AnimeScreen
 import ani.saikou.sharedui.screens.character.CharacterDetailScreen
@@ -317,9 +318,9 @@ fun SaikouNavHost(
 
         // ── AI Chat ───────────────────────────────────────────
         composable(Screen.AiChat.route) {
-            AiChatScreen(
-                onBack = { navController.popBackStack() },
-            )
+            AiAccess(onDismiss = { navController.popBackStack() }) {
+                AiChatScreen(onBack = { navController.popBackStack() })
+            }
         }
 
         // ── Feedback ─────────────────────────────────────────

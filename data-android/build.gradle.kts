@@ -37,9 +37,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Ktor + serialization — FeedbackServiceImpl POSTs Discord embeds.
+    // Ktor, serialization and the dedicated HTTPS gateway client.
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.kotlinx.serialization.json)
 
     // Jsoup — ANNNewsSource scrapes Anime News Network's RSS index.

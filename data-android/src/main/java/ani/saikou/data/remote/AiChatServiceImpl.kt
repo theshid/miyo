@@ -2,103 +2,77 @@ package ani.saikou.data.remote
 
 import ani.saikou.domain.model.ChatMessage
 import ani.saikou.domain.source.AiChatService
-import io.github.theshid.prettylog.Log
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.util.concurrent.TimeUnit
+import java.util.UUID
 
-/**
- * OpenAI-backed [AiChatService]. Owns its own [HttpClient] (rather than the
- * shared one from DI) because chat completions can take 30s+ — the global
- * timeouts are tuned for short-poll API calls and would cut a slow stream
- * mid-response.
- */
+private const val UNAVAILABLE = "Miyo AI is currently unavailable."
+private const val LOGIN = "Sign in to AniList again to use Miyo AI."
+private const val SHORTEN = "Please shorten your message and try again."
+
 class AiChatServiceImpl(
-    private val apiKey: String,
+    private val client: MiyoGateway,
 ) : AiChatService {
-    private val json = Json { ignoreUnknownKeys = true }
-
-    private val client =
-        HttpClient(OkHttp) {
-            engine {
-                config {
-                    connectTimeout(30, TimeUnit.SECONDS)
-                    readTimeout(60, TimeUnit.SECONDS)
-                }
-            }
-        }
+    override suspend fun isAvailable(): Boolean = client.isAvailable()
 
     override suspend fun chat(messages: List<ChatMessage>): String {
-        val body =
-            buildJsonObject {
-                put("model", MODEL)
-                put(
-                    "messages",
-                    buildJsonArray {
-                        for (msg in messages) {
-                            add(
-                                buildJsonObject {
-                                    put("role", msg.role)
-                                    put("content", msg.content)
-                                },
-                            )
-                        }
-                    },
-                )
-                put("max_tokens", 1024)
-                put("temperature", 0.7)
-            }
-
-        return try {
-            val response =
-                client.post(ENDPOINT) {
-                    contentType(ContentType.Application.Json)
-                    header("Authorization", "Bearer $apiKey")
-                    setBody(body.toString())
-                }
-
-            val responseText = response.bodyAsText()
-            val responseJson = json.parseToJsonElement(responseText).jsonObject
-
-            // Check for error
-            responseJson["error"]?.let { error ->
-                val errorMsg = error.jsonObject["message"]?.jsonPrimitive?.content ?: "Unknown API error"
-                Log.e(TAG, "OpenAI API error: $errorMsg")
-                return "Sorry, I ran into an issue: $errorMsg"
-            }
-
-            responseJson["choices"]
-                ?.jsonArray
-                ?.firstOrNull()
-                ?.jsonObject
-                ?.get("message")
-                ?.jsonObject
-                ?.get("content")
-                ?.jsonPrimitive
-                ?.content
-                ?: "I couldn't generate a response. Please try again."
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to call OpenAI", e)
-            "Sorry, I couldn't connect right now. Check your internet and try again."
+        if (messages.lastOrNull()?.role != "user") return "Enter a message first."
+        val turns =
+            messages
+                .takeLast(5)
+                .map {
+                    buildJsonObject {
+                        put("role", it.role)
+                        put("content", it.content)
+                    }
+                }.toMutableList()
+        while (turns.size > 2 && JsonArray(turns).toString().encodeToByteArray().size > 1450) {
+            turns.subList(0, 2).clear()
         }
+        if (JsonArray(turns).toString().encodeToByteArray().size > 1450) return SHORTEN
+        return send(
+            "v1/chat",
+            buildJsonObject {
+                put("id", requestId())
+                put("messages", JsonArray(turns))
+            },
+        )
     }
 
-    companion object {
-        private const val TAG = "AiChatService"
-        private const val ENDPOINT = "https://api.openai.com/v1/chat/completions"
-        private const val MODEL = "gpt-4o"
+    override suspend fun recap(
+        title: String,
+        unit: String,
+        progress: Int,
+    ): String =
+        send(
+            "v1/recap",
+            buildJsonObject {
+                put("id", requestId())
+                put("title", title)
+                put("unit", unit)
+                put("progress", progress)
+            },
+        )
+
+    private fun requestId() = UUID.randomUUID().toString().replace("-", "")
+
+    private suspend fun send(
+        path: String,
+        payload: JsonObject,
+    ): String {
+        val result = client.send(path, payload)
+        if (result.status != 200) return errorMessage(result.status)
+        return result.body["reply"]?.jsonPrimitive?.content ?: UNAVAILABLE
     }
+
+    private fun errorMessage(status: Int): String =
+        when (status) {
+            401 -> LOGIN
+            413 -> SHORTEN
+            429 -> "Miyo AI has reached a usage limit. Please try again later."
+            else -> UNAVAILABLE
+        }
 }

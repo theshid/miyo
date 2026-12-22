@@ -78,6 +78,7 @@ import ani.saikou.sharedui.components.HalftoneVariant
 import ani.saikou.sharedui.components.MediaPosterCard
 import ani.saikou.sharedui.components.SourceItem
 import ani.saikou.sharedui.components.SourceSelectorSheet
+import ani.saikou.sharedui.screens.ai.AiAccess
 import ani.saikou.sharedui.theme.Background
 import ani.saikou.sharedui.theme.Favorite
 import ani.saikou.sharedui.theme.OnSurface
@@ -247,15 +248,17 @@ fun MediaDetailScreen(
 
     // Catch Me Up bottom sheet
     if (showCatchMeUp) {
-        ModalBottomSheet(
-            onDismissRequest = { showCatchMeUp = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Background,
-        ) {
-            CatchMeUpSheet(
-                media = media,
-                onDismiss = { showCatchMeUp = false },
-            )
+        AiAccess(onDismiss = { showCatchMeUp = false }) {
+            ModalBottomSheet(
+                onDismissRequest = { showCatchMeUp = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Background,
+            ) {
+                CatchMeUpSheet(
+                    media = media,
+                    onDismiss = { showCatchMeUp = false },
+                )
+            }
         }
     }
 

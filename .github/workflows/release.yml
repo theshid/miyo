@@ -84,6 +84,12 @@ jobs:
           ref: ${{ steps.resolve_tag.outputs.tag }}
           fetch-depth: 1
 
+      - name: Check source, gateway limits and mobile credential guard
+        run: |
+          python3 -B scripts/check_mobile_release.py
+          python3 -B -m unittest discover -s scripts -p 'test_mobile_release.py'
+          python3 -B -m unittest discover -s backend
+
       - name: Verify tag matches app versionName / versionCode
         id: verify_version
         env:
@@ -218,6 +224,7 @@ jobs:
             ls -la app/build/outputs/apk/release/ || true
             exit 1
           fi
+          python3 -B scripts/check_mobile_release.py --apk "$src"
           mkdir -p dist
           dest="dist/miyo-${{ steps.resolve_tag.outputs.tag }}.apk"
           cp "$src" "$dest"

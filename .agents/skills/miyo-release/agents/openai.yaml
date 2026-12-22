@@ -1,0 +1,4 @@
+interface:
+  display_name: "Miyo Release"
+  short_description: "Publish and verify a signed Miyo Android release"
+  default_prompt: "Use $miyo-release to prepare the next Miyo Android release and verify the public downloads."

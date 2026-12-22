@@ -1,0 +1,36 @@
+[Unit]
+Description=Miyo AI gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=miyo-ai
+Group=miyo-ai
+StateDirectory=miyo-ai
+StateDirectoryMode=0700
+WorkingDirectory=/opt/miyo-ai
+LoadCredential=provider:/etc/miyo-ai/provider
+LoadCredential=feedback:/etc/miyo-ai/feedback
+ExecStart=/usr/bin/python3 -B /opt/miyo-ai/miyo.py
+Restart=on-failure
+RestartSec=10
+MemoryMax=128M
+CPUQuota=35%
+TasksMax=20
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=-/opt/spot-monitor -/opt/portfolio-watch -/opt/market-discovery -/opt/spot-reliability
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

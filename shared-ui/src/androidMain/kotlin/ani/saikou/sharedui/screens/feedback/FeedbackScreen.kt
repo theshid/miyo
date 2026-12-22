@@ -100,7 +100,9 @@ fun FeedbackScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(
-                "Tell us what's working, what's broken, or what you'd like to see next. Your message lands in our team chat — no account or email required.",
+                "Sending feedback lets Miyo’s server verify your account with your AniList access token. " +
+                    "The token grants broad access and is discarded after verification. " +
+                    "Only your message, category and app version go to our Discord. Please omit private details.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = OnSurfaceVariant,
             )

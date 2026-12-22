@@ -27,30 +27,19 @@ android {
         applicationId = "ani.saikou.v2"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.5.4"
+        versionCode = 13
+        versionName = "1.5.5"
 
         vectorDrawables {
             useSupportLibrary = true
         }
 
-        // OpenAI API key from local.properties
+        // Local update settings
         val localProps = rootProject.file("local.properties")
         val props = Properties()
         if (localProps.exists()) {
             localProps.inputStream().use { props.load(it) }
         }
-        val openAiKey =
-            (props.getProperty("OPENAI_API_KEY") ?: "")
-                .trim()
-                .removeSurrounding("\"")
-        buildConfigField("String", "OPENAI_API_KEY", "\"$openAiKey\"")
-        val discordFeedback =
-            (props.getProperty("DISCORD_FEEDBACK_WEBHOOK") ?: "")
-                .trim()
-                .removeSurrounding("\"")
-        buildConfigField("String", "DISCORD_FEEDBACK_WEBHOOK", "\"$discordFeedback\"")
-
         // Self-update manifest URL. Overridable per-build via local.properties
         // (UPDATE_MANIFEST_URL=…) or via the environment, falling back to the
         // GitHub Pages default that the release workflow publishes. Keeping

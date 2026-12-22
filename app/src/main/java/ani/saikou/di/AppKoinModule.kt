@@ -10,6 +10,7 @@ import ani.saikou.data.local.downloads.DownloadService
 import ani.saikou.data.remote.AiChatServiceImpl
 import ani.saikou.data.remote.AnilistApi
 import ani.saikou.data.remote.FeedbackServiceImpl
+import ani.saikou.data.remote.MiyoGateway
 import ani.saikou.data.remote.news.ANNNewsSource
 import ani.saikou.data.remote.news.JikanNewsSource
 import ani.saikou.data.remote.news.RedditNewsSource
@@ -36,8 +37,8 @@ import ani.saikou.domain.source.NewsSource
 import ani.saikou.domain.source.TorrentSource
 import ani.saikou.domain.usecase.activity.ObserveActivityCalendarUseCase
 import ani.saikou.domain.usecase.activity.RecordActivityEventUseCase
-import ani.saikou.domain.usecase.ai.BuildAiUserContextSnippetUseCase
 import ani.saikou.domain.usecase.ai.CatchMeUpUseCase
+import ani.saikou.domain.usecase.ai.IsAiAvailableUseCase
 import ani.saikou.domain.usecase.ai.SendAiChatMessageUseCase
 import ani.saikou.domain.usecase.anilist.DeleteAnilistListEntryUseCase
 import ani.saikou.domain.usecase.anilist.EditListEntryUseCase
@@ -160,13 +161,13 @@ val appModule =
         }
 
         // ─── Remote services ───────────────────────────────────────────────
-        single<AiChatService> { AiChatServiceImpl(apiKey = BuildConfig.OPENAI_API_KEY) }
-        single<AiChatRepository> { AiChatRepositoryImpl(service = get(), anilistRepository = get()) }
+        single { MiyoGateway { get<TokenStorage>().getToken() } }
+        single<AiChatService> { AiChatServiceImpl(get()) }
+        single<AiChatRepository> { AiChatRepositoryImpl(service = get()) }
         single<FeedbackService> {
             FeedbackServiceImpl(
-                webhookUrl = BuildConfig.DISCORD_FEEDBACK_WEBHOOK,
+                client = get(),
                 appVersionName = BuildConfig.VERSION_NAME,
-                appVersionCode = BuildConfig.VERSION_CODE,
             )
         }
         // Repository wraps the service so VMs (via use cases) never see the
@@ -223,13 +224,13 @@ val appModule =
         // factoryOf — fresh instance per resolution. Use cases are stateless
         // wrappers and don't benefit from singleton-ness; per-call alloc keeps
         // the door open for parameterized state if a future use case needs it.
-        factoryOf(::BuildAiUserContextSnippetUseCase)
         factoryOf(::CancelChapterByNumberUseCase)
         factoryOf(::CancelChapterDownloadUseCase)
         factoryOf(::CheckForUpdateUseCase)
         factoryOf(::CleanupPhantomDownloadsUseCase)
         factoryOf(::CleanupUpdateArtifactsUseCase)
         factoryOf(::CatchMeUpUseCase)
+        factoryOf(::IsAiAvailableUseCase)
         factoryOf(::DeleteAllDownloadsForMangaUseCase)
         factoryOf(::DeleteAnilistListEntryUseCase)
         factoryOf(::DownloadUpdateUseCase)

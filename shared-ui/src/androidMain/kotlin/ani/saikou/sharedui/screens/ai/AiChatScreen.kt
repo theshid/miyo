@@ -113,7 +113,7 @@ fun AiChatScreen(
                     color = Primary,
                 )
                 Text(
-                    text = "Powered by GPT-4o",
+                    text = "Anime and manga • 10 requests a day",
                     style = MaterialTheme.typography.labelSmall,
                     color = OnSurfaceVariant,
                 )
