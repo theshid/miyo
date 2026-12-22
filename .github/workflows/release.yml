@@ -1,13 +1,16 @@
 name: release
 
-# Triggered when a maintainer pushes a vX.Y.Z tag. Tag MUST match the
-# versionName in app/build.gradle.kts — the "verify tag" step fails the
-# workflow otherwise. Manual dispatch is supported for re-running the
-# pipeline against an existing tag without re-pushing.
+# Workflow changes get a read-only build. Only release tags and explicit
+# manual re-runs may sign and publish. GitHub ignores paths for tag pushes.
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
+    paths: &automation-files
+      - '.github/workflows/release.yml'
+      - '.github/dependabot.yml'
+  pull_request:
+    paths: *automation-files
   workflow_dispatch:
     inputs:
       tag:
@@ -20,24 +23,22 @@ on:
         type: boolean
         default: false
 
-# Hold the manifest publish lane single-file. Two simultaneous releases
-# would race on the Pages deployment — concurrency cancels the older run.
+# Keep release jobs serialized. Validation cannot displace a pending release.
 concurrency:
-  group: release-manifest
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'release-manifest' || format('validate-actions-{0}', github.ref) }}
   cancel-in-progress: false
 
-# Minimal permissions: read repo contents, write release + Pages artifacts,
-# request an OIDC token for the Pages deployment.
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 env:
   JAVA_VERSION: '17'
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
+    permissions:
+      contents: write
     name: Build, sign, release, publish manifest
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -79,12 +80,14 @@ jobs:
         # signing env vars — the build will produce an unsigned APK and
         # the staging step will reject it. See the "Pre-feature tags"
         # warning in docs/self-update-and-release.md for the recovery path.
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ steps.resolve_tag.outputs.tag }}
           fetch-depth: 1
+          persist-credentials: false
 
-      - name: Check source, gateway limits and mobile credential guard
+      - &credential-guard
+        name: Check source, gateway limits and mobile credential guard
         run: |
           python3 -B scripts/check_mobile_release.py
           python3 -B -m unittest discover -s scripts -p 'test_mobile_release.py'
@@ -157,24 +160,29 @@ jobs:
           fi
           echo "versionCode advances $prev_vc → $NEW_VC"
 
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+      - &java
+        name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Set up Gradle with cache
-        uses: gradle/actions/setup-gradle@v4
+      - &gradle
+        name: Set up Gradle with cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
-      - name: ktlint
+      - &ktlint
+        name: ktlint
         run: ./gradlew --no-daemon ktlintCheck
 
-      - name: detekt
+      - &detekt
+        name: detekt
         run: ./gradlew --no-daemon detekt
 
-      - name: Unit tests
+      - &unit-tests
+        name: Unit tests
         run: |
           ./gradlew --no-daemon \
             :domain:testDebugUnitTest \
@@ -341,11 +349,15 @@ jobs:
           ' pages/update.json
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         with:
           path: pages
 
   deploy_pages:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     name: Publish update.json to GitHub Pages
     needs: release
     runs-on: ubuntu-latest
@@ -355,7 +367,7 @@ jobs:
     steps:
       - name: Deploy
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
 
   publish_legacy_mirror:
     # Mirrors the just-released APK to theshid/miyo-releases under the
@@ -437,3 +449,33 @@ jobs:
             exit 1
           fi
           echo "::notice::Mirror published: https://github.com/theshid/miyo-releases/releases/tag/${TAG}"
+
+  validate_actions:
+    name: Test release tooling without publishing
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the proposed workflow and source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - *credential-guard
+      - *java
+      - *gradle
+      - *ktlint
+      - *detekt
+      - *unit-tests
+      - name: Build and scan the unsigned release APK
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleRelease
+          python3 -B scripts/check_mobile_release.py --apk app/build/outputs/apk/release/app-release-unsigned.apk
+          mkdir -p pages-test
+          git rev-parse HEAD > pages-test/commit.txt
+      - name: Exercise the Pages uploader with a one-day test artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          name: miyo-workflow-test
+          path: pages-test
+          retention-days: 1

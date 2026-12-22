@@ -141,6 +141,26 @@ different host (e.g. a staging Pages site), set `UPDATE_MANIFEST_URL` in
 
 ---
 
+## Checking release automation
+
+Changes to `.github/workflows/release.yml` or `.github/dependabot.yml` run
+**Test release tooling without publishing** on pull requests and pushes to
+`main`. This job uses a read-only repository token, runs the shared lint
+and test steps, and scans an unsigned release APK. It tests the Pages
+uploader with a separate one-day artifact containing only the commit ID.
+The signing, release, Pages deployment and mirror jobs must show as skipped.
+
+Dependabot checks GitHub Actions every Monday at 08:00 Africa/Niamey and
+groups available updates into a pull request for review. Keep the full
+commit pins and their release comments together. Review major-version
+changes and confirm the check passes before merging.
+
+Tag pushes and manual release runs still publish. When a commit has both
+a branch run and a tag run, use the run whose head branch is the release
+tag to check publication.
+
+---
+
 ## Cutting a release
 
 1. Decide the new version. Set both `versionCode` and `versionName` in
